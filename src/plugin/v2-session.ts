@@ -25,7 +25,10 @@ export interface V2SessionHooksState {
   lastSessionId?: string;
 }
 
-export function createV2HttpRequestHook(state: V2SessionHooksState = {}) {
+export function createV2HttpRequestHook(
+  state: V2SessionHooksState = {},
+  getConfiguredProjectId?: () => string | undefined
+) {
   return async (event: any) => {
     if (!event) return;
 
@@ -146,17 +149,18 @@ export function createV2HttpRequestHook(state: V2SessionHooksState = {}) {
 
       // If we have auth, perform full URL and body transformation via prepareAgyRequest
       if (authRecord && authRecord.access) {
+        const configuredProjectId = getConfiguredProjectId?.();
         let projectContext: { effectiveProjectId: string; auth: any };
         try {
           projectContext = await ensureProjectContext(
             authRecord,
             { auth: { set: async () => {} } } as any,
-            undefined,
+            configuredProjectId,
             modelName
           );
         } catch {
           projectContext = {
-            effectiveProjectId: parseRefreshParts(authRecord.refresh).projectId || 'antigravity',
+            effectiveProjectId: configuredProjectId || parseRefreshParts(authRecord.refresh).projectId || 'antigravity',
             auth: authRecord
           };
         }
@@ -376,9 +380,12 @@ export function createV2RetryHook() {
   };
 }
 
-export function registerV2SessionHooks(ctx: any) {
+export function registerV2SessionHooks(
+  ctx: any,
+  getConfiguredProjectId?: () => string | undefined
+) {
   const state: V2SessionHooksState = {};
-  ctx.session.hook('http.request', createV2HttpRequestHook(state), { providerID: AGY_PROVIDER_ID });
+  ctx.session.hook('http.request', createV2HttpRequestHook(state, getConfiguredProjectId), { providerID: AGY_PROVIDER_ID });
   ctx.session.hook('http.response', createV2HttpResponseHook(state), { providerID: AGY_PROVIDER_ID });
   ctx.session.hook('retry', createV2RetryHook(), { providerID: AGY_PROVIDER_ID });
 }

@@ -1,1 +1,1 @@
-export declare function createV2FetchInterceptor(getAuthSnapshot?: () => Promise<any> | any): (input: RequestInfo, init?: RequestInit) => Promise<Response>;
+export declare function createV2FetchInterceptor(getAuthSnapshot?: () => Promise<any> | any, getConfiguredProjectId?: () => string | undefined): (input: RequestInfo, init?: RequestInit) => Promise<Response>;

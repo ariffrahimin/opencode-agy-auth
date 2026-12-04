@@ -5,7 +5,11 @@ import {
   ensureProjectContext,
 } from '../../src/plugin/project/context.js';
 import * as fetchProjectSdk from '../../src/sdk/fetch_project.js';
-import { ProjectIdRequiredError, ProjectAccessDeniedError } from '../../src/plugin/project/types.js';
+import {
+  ProjectIdRequiredError,
+  ProjectAccessDeniedError,
+  getEnterpriseLicenseCache,
+} from '../../src/plugin/project/types.js';
 
 describe('project context', () => {
   beforeEach(() => {
@@ -199,5 +203,61 @@ describe('project context', () => {
     // Cache invalidation
     invalidateProjectContextCache('refresh-tok|cached-proj|managed-proj-cached');
     invalidateProjectContextCache();
+  });
+
+  it('checks enterprise license even when projectId only comes from cached auth.refresh', async () => {
+    const prevEnv = {
+      OPENCODE_AGY_TEST_ENTERPRISE: process.env.OPENCODE_AGY_TEST_ENTERPRISE,
+      OPENCODE_AGY_PROJECT_ID: process.env.OPENCODE_AGY_PROJECT_ID,
+      GOOGLE_CLOUD_PROJECT: process.env.GOOGLE_CLOUD_PROJECT,
+      GOOGLE_CLOUD_PROJECT_ID: process.env.GOOGLE_CLOUD_PROJECT_ID,
+      XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
+      HOME: process.env.HOME,
+    };
+    const prevFetch = globalThis.fetch;
+    process.env.OPENCODE_AGY_TEST_ENTERPRISE = '1';
+    delete process.env.OPENCODE_AGY_PROJECT_ID;
+    delete process.env.GOOGLE_CLOUD_PROJECT;
+    delete process.env.GOOGLE_CLOUD_PROJECT_ID;
+    process.env.XDG_CONFIG_HOME = `/tmp/nonexistent-xdg-${Date.now()}`;
+    process.env.HOME = `/tmp/nonexistent-home-${Date.now()}`;
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          license: {
+            userTier: 'gcp-ge-plus-tier',
+            location: 'global',
+            projectId: 'cached-ent-proj',
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+    );
+    globalThis.fetch = mockFetch as any;
+
+    try {
+      const auth = {
+        type: 'oauth' as const,
+        access: 'ent-access-tok',
+        refresh: 'refresh-tok|cached-ent-proj|cached-ent-proj',
+        expires: Date.now() + 100000,
+      };
+      const res = await resolveProjectContextFromAccessToken(auth, 'ent-access-tok');
+      expect(res.effectiveProjectId).toBe('cached-ent-proj');
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringContaining('businessaicode.googleapis.com/v1beta/projects/cached-ent-proj/locations/global:selfAssignLicense'),
+        expect.any(Object)
+      );
+      expect(getEnterpriseLicenseCache()?.projectId).toBe('cached-ent-proj');
+    } finally {
+      globalThis.fetch = prevFetch;
+      for (const [k, v] of Object.entries(prevEnv)) {
+        if (v === undefined) {
+          delete process.env[k];
+        } else {
+          process.env[k] = v;
+        }
+      }
+    }
   });
 });

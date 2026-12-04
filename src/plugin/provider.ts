@@ -16,10 +16,13 @@ export function resolveConfiguredProjectId(
 ): string | undefined {
   const env = input.env ?? process.env;
   let gcpProjectFromFile: string | undefined;
+  let opencodeProjectFromFile: string | undefined;
   const isTestEnv =
     (process.env.VITEST || process.env.NODE_ENV === "test") &&
     process.env.OPENCODE_AGY_TEST_ENTERPRISE !== "1";
-  if (!isTestEnv) {
+  const allowFileReads = !isTestEnv || input.env !== undefined;
+  if (allowFileReads) {
+    opencodeProjectFromFile = resolveConfiguredProjectIdFromOpencodeFiles(env);
     try {
       const homeDir = env.HOME || env.USERPROFILE || "";
       if (homeDir) {
@@ -39,10 +42,44 @@ export function resolveConfiguredProjectId(
     resolveConfiguredProjectIdFromProvider(input.provider) ??
     normalizeProjectId(input.configProjectId) ??
     resolveConfiguredProjectIdFromConfig(input.config) ??
+    normalizeProjectId(opencodeProjectFromFile) ??
     normalizeProjectId(gcpProjectFromFile) ??
     normalizeProjectId(env.GOOGLE_CLOUD_PROJECT) ??
     normalizeProjectId(env.GOOGLE_CLOUD_PROJECT_ID)
   );
+}
+
+function resolveConfiguredProjectIdFromOpencodeFiles(
+  env: NodeJS.ProcessEnv,
+): string | undefined {
+  const xdgConfigHome = env.XDG_CONFIG_HOME?.trim();
+  const homeDir = (env.HOME || env.USERPROFILE || "").trim();
+  const baseConfigDir = xdgConfigHome || (homeDir ? `${homeDir}/.config` : "");
+  if (!baseConfigDir) {
+    return undefined;
+  }
+
+  const candidatePaths = [
+    `${baseConfigDir}/opencode/opencode.json`,
+    `${baseConfigDir}/opencode/config.json`,
+  ];
+
+  for (const filePath of candidatePaths) {
+    try {
+      if (!existsSync(filePath)) {
+        continue;
+      }
+      const data = JSON.parse(readFileSync(filePath, "utf8"));
+      const projectId = resolveConfiguredProjectIdFromConfig(data);
+      if (projectId) {
+        return projectId;
+      }
+    } catch {
+      // Ignore invalid or unreadable config files
+    }
+  }
+
+  return undefined;
 }
 
 function resolveConfiguredProjectIdFromProvider(

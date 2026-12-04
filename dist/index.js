@@ -381,8 +381,11 @@ import { existsSync as existsSync2, readFileSync as readFileSync2 } from "fs";
 function resolveConfiguredProjectId(input = {}) {
   const env = input.env ?? process.env;
   let gcpProjectFromFile;
+  let opencodeProjectFromFile;
   const isTestEnv = (process.env.VITEST || process.env.NODE_ENV === "test") && process.env.OPENCODE_AGY_TEST_ENTERPRISE !== "1";
-  if (!isTestEnv) {
+  const allowFileReads = !isTestEnv || input.env !== void 0;
+  if (allowFileReads) {
+    opencodeProjectFromFile = resolveConfiguredProjectIdFromOpencodeFiles(env);
     try {
       const homeDir = env.HOME || env.USERPROFILE || "";
       if (homeDir) {
@@ -395,7 +398,33 @@ function resolveConfiguredProjectId(input = {}) {
     } catch {
     }
   }
-  return normalizeProjectId(env.OPENCODE_AGY_PROJECT_ID) ?? resolveConfiguredProjectIdFromProvider(input.provider) ?? normalizeProjectId(input.configProjectId) ?? resolveConfiguredProjectIdFromConfig(input.config) ?? normalizeProjectId(gcpProjectFromFile) ?? normalizeProjectId(env.GOOGLE_CLOUD_PROJECT) ?? normalizeProjectId(env.GOOGLE_CLOUD_PROJECT_ID);
+  return normalizeProjectId(env.OPENCODE_AGY_PROJECT_ID) ?? resolveConfiguredProjectIdFromProvider(input.provider) ?? normalizeProjectId(input.configProjectId) ?? resolveConfiguredProjectIdFromConfig(input.config) ?? normalizeProjectId(opencodeProjectFromFile) ?? normalizeProjectId(gcpProjectFromFile) ?? normalizeProjectId(env.GOOGLE_CLOUD_PROJECT) ?? normalizeProjectId(env.GOOGLE_CLOUD_PROJECT_ID);
+}
+function resolveConfiguredProjectIdFromOpencodeFiles(env) {
+  const xdgConfigHome = env.XDG_CONFIG_HOME?.trim();
+  const homeDir = (env.HOME || env.USERPROFILE || "").trim();
+  const baseConfigDir = xdgConfigHome || (homeDir ? `${homeDir}/.config` : "");
+  if (!baseConfigDir) {
+    return void 0;
+  }
+  const candidatePaths = [
+    `${baseConfigDir}/opencode/opencode.json`,
+    `${baseConfigDir}/opencode/config.json`
+  ];
+  for (const filePath of candidatePaths) {
+    try {
+      if (!existsSync2(filePath)) {
+        continue;
+      }
+      const data = JSON.parse(readFileSync2(filePath, "utf8"));
+      const projectId = resolveConfiguredProjectIdFromConfig(data);
+      if (projectId) {
+        return projectId;
+      }
+    } catch {
+    }
+  }
+  return void 0;
 }
 function resolveConfiguredProjectIdFromProvider(provider) {
   if (!provider || typeof provider !== "object") {
@@ -1518,17 +1547,17 @@ async function resolveProjectContextFromAccessToken(auth, accessToken, configure
   const parts = parseRefreshParts(auth.refresh);
   const configuredProject = configuredProjectId?.trim() || (!isTestEnv ? resolveConfiguredProjectId() : void 0);
   const projectId = configuredProject || parts.projectId;
-  if (!configuredProject && (projectId || parts.managedProjectId)) {
-    return {
-      auth,
-      effectiveProjectId: projectId || parts.managedProjectId || ""
-    };
-  }
-  if (projectId) {
+  const candidateEnterpriseProject = projectId || parts.managedProjectId;
+  if (candidateEnterpriseProject) {
     try {
-      const entLicense = await checkOrGetEnterpriseLicense(accessToken, projectId);
+      const entLicense = await checkOrGetEnterpriseLicense(accessToken, candidateEnterpriseProject);
       if (entLicense) {
-        const updatedAuth = withProjectAuth(auth, parts.refreshToken, projectId, entLicense.projectId);
+        const updatedAuth = withProjectAuth(
+          auth,
+          parts.refreshToken,
+          projectId || candidateEnterpriseProject,
+          entLicense.projectId
+        );
         if (persistAuth) {
           await persistAuth(updatedAuth);
         }
@@ -1536,6 +1565,12 @@ async function resolveProjectContextFromAccessToken(auth, accessToken, configure
       }
     } catch {
     }
+  }
+  if (!configuredProject && (projectId || parts.managedProjectId)) {
+    return {
+      auth,
+      effectiveProjectId: projectId || parts.managedProjectId || ""
+    };
   }
   let loadPayload = null;
   try {
@@ -21582,7 +21617,7 @@ function saveStoredAuthToJson(authRecord) {
 }
 
 // src/plugin/v2-fetch.ts
-function createV2FetchInterceptor(getAuthSnapshot) {
+function createV2FetchInterceptor(getAuthSnapshot, getConfiguredProjectId) {
   return async function agyV2Fetch(input, init) {
     const isGL = isGenerativeLanguageRequest(input);
     const isInternal = toUrlString(input).includes("cloudcode-pa.googleapis.com") || toUrlString(input).includes("businessaicode.googleapis.com");
@@ -21624,18 +21659,19 @@ function createV2FetchInterceptor(getAuthSnapshot) {
     }
     const requestTarget = parseGenerativeLanguageRequest(input);
     const requestUserAgentModel = requestTarget?.effectiveModel;
+    const configuredProjectId = getConfiguredProjectId?.();
     let projectContext;
     try {
       projectContext = await ensureProjectContext(
         authRecord,
         { auth: { set: async () => {
         } } },
-        void 0,
+        configuredProjectId,
         requestUserAgentModel
       );
     } catch {
       projectContext = {
-        effectiveProjectId: parseRefreshParts(authRecord.refresh).projectId || "antigravity",
+        effectiveProjectId: configuredProjectId || parseRefreshParts(authRecord.refresh).projectId || "antigravity",
         auth: authRecord
       };
     }
@@ -21682,7 +21718,7 @@ function createV2FetchInterceptor(getAuthSnapshot) {
 }
 
 // src/plugin/v2-session.ts
-function createV2HttpRequestHook(state = {}) {
+function createV2HttpRequestHook(state = {}, getConfiguredProjectId) {
   return async (event) => {
     if (!event) return;
     const rawUrl = typeof event.url === "string" ? event.url : event.request?.url || "";
@@ -21782,18 +21818,19 @@ function createV2HttpRequestHook(state = {}) {
         }
       }
       if (authRecord && authRecord.access) {
+        const configuredProjectId = getConfiguredProjectId?.();
         let projectContext;
         try {
           projectContext = await ensureProjectContext(
             authRecord,
             { auth: { set: async () => {
             } } },
-            void 0,
+            configuredProjectId,
             modelName
           );
         } catch {
           projectContext = {
-            effectiveProjectId: parseRefreshParts(authRecord.refresh).projectId || "antigravity",
+            effectiveProjectId: configuredProjectId || parseRefreshParts(authRecord.refresh).projectId || "antigravity",
             auth: authRecord
           };
         }
@@ -21984,9 +22021,9 @@ function createV2RetryHook() {
     }
   };
 }
-function registerV2SessionHooks(ctx) {
+function registerV2SessionHooks(ctx, getConfiguredProjectId) {
   const state = {};
-  ctx.session.hook("http.request", createV2HttpRequestHook(state), { providerID: AGY_PROVIDER_ID });
+  ctx.session.hook("http.request", createV2HttpRequestHook(state, getConfiguredProjectId), { providerID: AGY_PROVIDER_ID });
   ctx.session.hook("http.response", createV2HttpResponseHook(state), { providerID: AGY_PROVIDER_ID });
   ctx.session.hook("retry", createV2RetryHook(), { providerID: AGY_PROVIDER_ID });
 }
@@ -22024,7 +22061,15 @@ async function setupOpenCodeV2(ctx) {
     if (mapping.xhigh !== void 0) variants.push({ id: "xhigh" });
     return variants.length > 0 ? variants : void 0;
   };
+  let configuredProjectId;
+  const captureConfiguredProjectId = (candidate) => {
+    if (typeof candidate === "string" && candidate.trim()) {
+      configuredProjectId = candidate.trim();
+    }
+  };
+  const getConfiguredProjectId = () => configuredProjectId;
   const updateProviderRecord = (p) => {
+    captureConfiguredProjectId(p?.settings?.projectId ?? p?.options?.projectId);
     p.name = "Antigravity CLI";
     p.activation = "enabled";
     p.package = "aisdk:@ai-sdk/google";
@@ -22124,6 +22169,9 @@ async function setupOpenCodeV2(ctx) {
       }
       const catalog = editor;
       catalog.providers = catalog.providers || {};
+      captureConfiguredProjectId(
+        catalog.providers[AGY_PROVIDER_ID]?.settings?.projectId ?? catalog.providers[AGY_PROVIDER_ID]?.options?.projectId
+      );
       catalog.providers[AGY_PROVIDER_ID] = {
         id: AGY_PROVIDER_ID,
         name: "Antigravity CLI",
@@ -22189,13 +22237,13 @@ async function setupOpenCodeV2(ctx) {
     const quotaTool = createAgyQuotaTool({
       client: v2Client,
       getAuthResolver: resolveV2Auth,
-      getConfiguredProjectId: () => void 0,
+      getConfiguredProjectId,
       getUserAgentModel: () => void 0
     });
     const quotaSummaryTool = createAgyQuotaSummaryTool({
       client: v2Client,
       getAuthResolver: resolveV2Auth,
-      getConfiguredProjectId: () => void 0,
+      getConfiguredProjectId,
       getUserAgentModel: () => void 0
     });
     const emptyObjectSchema = {
@@ -22329,7 +22377,8 @@ async function setupOpenCodeV2(ctx) {
               const projectContext = await ensureProjectContext(
                 authRecord,
                 { auth: { set: async () => {
-                } } }
+                } } },
+                getConfiguredProjectId()
               );
               authRecord = {
                 ...authRecord,
@@ -22361,11 +22410,14 @@ async function setupOpenCodeV2(ctx) {
     if (!event) return;
     const isMatchingProvider = event.providerID === AGY_PROVIDER_ID || event.model?.providerID === AGY_PROVIDER_ID;
     if (!isMatchingProvider) return;
+    captureConfiguredProjectId(
+      event.options?.projectId ?? event.settings?.projectId ?? event.provider?.settings?.projectId ?? event.provider?.options?.projectId
+    );
     event.options = event.options || {};
     event.options.apiKey = "dummy";
-    event.options.fetch = createV2FetchInterceptor();
+    event.options.fetch = createV2FetchInterceptor(void 0, getConfiguredProjectId);
   });
-  registerV2SessionHooks(ctx);
+  registerV2SessionHooks(ctx, getConfiguredProjectId);
 }
 var v2PluginDefinition = defineOpenCodeV2Plugin({
   id: AGY_PROVIDER_ID,

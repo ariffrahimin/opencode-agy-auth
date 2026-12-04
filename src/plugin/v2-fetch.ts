@@ -19,7 +19,10 @@ import { getSafeHeader, setSafeHeaders, toUrlString } from './headers';
 import { resolveModelTier } from './tier';
 import { loadStoredAuthFromJson } from './v2-storage';
 
-export function createV2FetchInterceptor(getAuthSnapshot?: () => Promise<any> | any) {
+export function createV2FetchInterceptor(
+  getAuthSnapshot?: () => Promise<any> | any,
+  getConfiguredProjectId?: () => string | undefined
+) {
   return async function agyV2Fetch(input: RequestInfo, init?: RequestInit): Promise<Response> {
     const isGL = isGenerativeLanguageRequest(input);
     const isInternal =
@@ -72,17 +75,18 @@ export function createV2FetchInterceptor(getAuthSnapshot?: () => Promise<any> | 
     const requestTarget = parseGenerativeLanguageRequest(input);
     const requestUserAgentModel = requestTarget?.effectiveModel;
 
+    const configuredProjectId = getConfiguredProjectId?.();
     let projectContext: { effectiveProjectId: string; auth: any };
     try {
       projectContext = await ensureProjectContext(
         authRecord,
         { auth: { set: async () => {} } } as any,
-        undefined,
+        configuredProjectId,
         requestUserAgentModel
       );
     } catch {
       projectContext = {
-        effectiveProjectId: parseRefreshParts(authRecord.refresh).projectId || 'antigravity',
+        effectiveProjectId: configuredProjectId || parseRefreshParts(authRecord.refresh).projectId || 'antigravity',
         auth: authRecord
       };
     }

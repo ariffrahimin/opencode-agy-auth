@@ -85,7 +85,16 @@ export async function setupOpenCodeV2(ctx: OpenCodeV2PluginContext): Promise<voi
     return variants.length > 0 ? variants : undefined;
   };
 
+  let configuredProjectId: string | undefined;
+  const captureConfiguredProjectId = (candidate: unknown): void => {
+    if (typeof candidate === 'string' && candidate.trim()) {
+      configuredProjectId = candidate.trim();
+    }
+  };
+  const getConfiguredProjectId = (): string | undefined => configuredProjectId;
+
   const updateProviderRecord = (p: any) => {
+    captureConfiguredProjectId(p?.settings?.projectId ?? p?.options?.projectId);
     p.name = 'Antigravity CLI';
     p.activation = 'enabled';
     p.package = 'aisdk:@ai-sdk/google';
@@ -195,6 +204,10 @@ export async function setupOpenCodeV2(ctx: OpenCodeV2PluginContext): Promise<voi
 
       const catalog = editor;
       catalog.providers = catalog.providers || {};
+      captureConfiguredProjectId(
+        catalog.providers[AGY_PROVIDER_ID]?.settings?.projectId ??
+        catalog.providers[AGY_PROVIDER_ID]?.options?.projectId
+      );
       catalog.providers[AGY_PROVIDER_ID] = {
         id: AGY_PROVIDER_ID,
         name: 'Antigravity CLI',
@@ -268,14 +281,14 @@ export async function setupOpenCodeV2(ctx: OpenCodeV2PluginContext): Promise<voi
     const quotaTool = createAgyQuotaTool({
       client: v2Client,
       getAuthResolver: resolveV2Auth,
-      getConfiguredProjectId: () => undefined,
+      getConfiguredProjectId,
       getUserAgentModel: () => undefined,
     });
 
     const quotaSummaryTool = createAgyQuotaSummaryTool({
       client: v2Client,
       getAuthResolver: resolveV2Auth,
-      getConfiguredProjectId: () => undefined,
+      getConfiguredProjectId,
       getUserAgentModel: () => undefined,
     });
 
@@ -426,7 +439,8 @@ export async function setupOpenCodeV2(ctx: OpenCodeV2PluginContext): Promise<voi
             try {
               const projectContext = await ensureProjectContext(
                 authRecord,
-                { auth: { set: async () => {} } } as any
+                { auth: { set: async () => {} } } as any,
+                getConfiguredProjectId()
               );
               authRecord = {
                 ...authRecord,
@@ -467,13 +481,19 @@ export async function setupOpenCodeV2(ctx: OpenCodeV2PluginContext): Promise<voi
 
     if (!isMatchingProvider) return;
 
+    captureConfiguredProjectId(
+      event.options?.projectId ??
+      event.settings?.projectId ??
+      event.provider?.settings?.projectId ??
+      event.provider?.options?.projectId
+    );
     event.options = event.options || {};
     event.options.apiKey = 'dummy';
-    event.options.fetch = createV2FetchInterceptor();
+    event.options.fetch = createV2FetchInterceptor(undefined, getConfiguredProjectId);
   });
 
   // 6. Register session hooks (http.request, http.response, retry)
-  registerV2SessionHooks(ctx);
+  registerV2SessionHooks(ctx, getConfiguredProjectId);
 }
 
 export const v2PluginDefinition: OpenCodeV2PluginDefinition = defineOpenCodeV2Plugin({

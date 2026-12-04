@@ -65,19 +65,18 @@ export async function resolveProjectContextFromAccessToken(
   const configuredProject =
     configuredProjectId?.trim() || (!isTestEnv ? resolveConfiguredProjectId() : undefined);
   const projectId = configuredProject || parts.projectId;
+  const candidateEnterpriseProject = projectId || parts.managedProjectId;
 
-  if (!configuredProject && (projectId || parts.managedProjectId)) {
-    return {
-      auth,
-      effectiveProjectId: projectId || parts.managedProjectId || ''
-    };
-  }
-
-  if (projectId) {
+  if (candidateEnterpriseProject) {
     try {
-      const entLicense = await checkOrGetEnterpriseLicense(accessToken, projectId);
+      const entLicense = await checkOrGetEnterpriseLicense(accessToken, candidateEnterpriseProject);
       if (entLicense) {
-        const updatedAuth = withProjectAuth(auth, parts.refreshToken, projectId, entLicense.projectId);
+        const updatedAuth = withProjectAuth(
+          auth,
+          parts.refreshToken,
+          projectId || candidateEnterpriseProject,
+          entLicense.projectId
+        );
         if (persistAuth) {
           await persistAuth(updatedAuth);
         }
@@ -86,6 +85,13 @@ export async function resolveProjectContextFromAccessToken(
     } catch {
       // Fall back to consumer project resolution
     }
+  }
+
+  if (!configuredProject && (projectId || parts.managedProjectId)) {
+    return {
+      auth,
+      effectiveProjectId: projectId || parts.managedProjectId || ''
+    };
   }
 
   let loadPayload: LoadCodeAssistPayload | null = null;

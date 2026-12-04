@@ -5,6 +5,8 @@ import {
   createV2RetryHook,
   registerV2SessionHooks,
 } from "../../src/plugin/v2-session";
+import { setupOpenCodeV2 } from "../../src/plugin/v2";
+import * as fetchProjectSdk from "../../src/sdk/fetch_project";
 
 describe("v2 session hooks", () => {
   it("registers http.request, http.response, and retry hooks on session", () => {
@@ -163,6 +165,73 @@ describe("v2 session hooks", () => {
 
       expect(typeof event.retryDelayMs).toBe("number");
       expect(event.retryDelayMs).toBeGreaterThan(0);
+    });
+  });
+
+  describe("v2 configuredProjectId propagation", () => {
+    it("passes provider settings.projectId from setupOpenCodeV2 into http.request project resolution", async () => {
+      const loadSpy = vi
+        .spyOn(fetchProjectSdk, "loadManagedProject")
+        .mockResolvedValue({ cloudaicompanionProject: "next-gemini-ent-prd" } as any);
+
+      let providerTransformFn: ((editor: any) => Promise<void> | void) | undefined;
+      const hooks: Record<string, Function> = {};
+
+      const mockCtx: any = {
+        provider: {
+          transform: vi.fn((fn) => {
+            providerTransformFn = fn;
+          }),
+        },
+        model: { transform: vi.fn() },
+        tool: { transform: vi.fn() },
+        command: { transform: vi.fn() },
+        session: {
+          hook: vi.fn((event: string, handler: Function) => {
+            hooks[event] = handler;
+          }),
+        },
+        aisdk: { hook: vi.fn() },
+        location: {},
+      };
+
+      await setupOpenCodeV2(mockCtx);
+
+      // Simulate OpenCode v2 passing provider record with user's settings.projectId from opencode.json
+      const providerRecord: any = {
+        id: "google-agy",
+        settings: { projectId: "next-gemini-ent-prd" },
+      };
+      await providerTransformFn!({
+        update: (_id: string, cb: (p: any) => void) => cb(providerRecord),
+      });
+
+      const eventReq: any = {
+        url: "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+        headers: new Headers({ authorization: "Bearer dummy" }),
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: "hello" }] }],
+        }),
+        auth: {
+          type: "oauth",
+          access: "test-access-token",
+          refresh: "refresh-tok|code-assist-std|code-assist-std",
+          expires: Date.now() + 3600000,
+        },
+      };
+
+      try {
+        await hooks["http.request"](eventReq);
+        expect(loadSpy).toHaveBeenCalledWith(
+          "test-access-token",
+          "next-gemini-ent-prd",
+          expect.any(String)
+        );
+        const parsedBody = JSON.parse(eventReq.body);
+        expect(parsedBody.project).toBe("next-gemini-ent-prd");
+      } finally {
+        loadSpy.mockRestore();
+      }
     });
   });
 });
