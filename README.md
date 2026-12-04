@@ -3,15 +3,41 @@
 [![License](https://img.shields.io/github/license/ariffrahimin/opencode-agy-auth)](https://github.com/ariffrahimin/opencode-agy-auth/blob/main/LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/ariffrahimin/opencode-agy-auth?style=social)](https://github.com/ariffrahimin/opencode-agy-auth)
 
-An [OpenCode](https://opencode.ai/) authentication plugin that enables seamless interaction with the Antigravity CLI (`agy`), with **full support for both Google Cloud Gemini Enterprise (`businessaicode.googleapis.com`) and consumer accounts (`cloudcode-pa.googleapis.com`)** — resolving the `"You do not have a valid license of this product"` license error.
+An [OpenCode](https://opencode.ai/) authentication plugin that integrates the Antigravity CLI (`agy`) OAuth provider (`google-agy`) into OpenCode, with **support for both Google Cloud Gemini Enterprise (`businessaicode.googleapis.com`) and consumer accounts (`daily-cloudcode-pa.googleapis.com`)** — including automatic enterprise license discovery to resolve `"You do not have a valid license of this product (#3501)"` errors.
+
+> **Important Notice**
+> - This is an **unofficial community plugin** and is not affiliated with or endorsed by Google.
+> - OAuth credentials are stored locally in `~/.local/share/opencode/auth.json` under the `google-agy` key. Treat this file as sensitive and **never commit or share it**.
+> - If you need officially supported third-party API access, use OpenCode's built-in Google AI Studio API key or Vertex AI provider instead.
 
 ## Features
 
-- **Gemini Enterprise Support (`businessaicode.googleapis.com`)**: Automatically discovers your Gemini Enterprise Plus / Standard license via `:selfAssignLicense`, attaches your enterprise `entitlement` (`userTier`, `licenseLocation`), and routes requests to `businessaicode.googleapis.com/v1beta`.
-- **Zero-Config `agy` CLI Project Detection**: Automatically reads `~/.gemini/antigravity-cli/settings.json` to detect your configured `gcp.project` and `gcp.location`.
-- **OAuth 2.0 Integration**: Uses Antigravity's OAuth flows for authentication.
-- **Enterprise & Consumer Models**: Supports `gemini-4-carbon`, `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-4-argon`, `gemini-3.8-flash`, `gemini-3.7-flash`, `gemini-3.6-flash`, `gemini-3.1-pro`, `claude-opus-5-5`, and `claude-sonnet-5-5` across `low`, `medium`, `high`, and `xhigh` reasoning tiers.
-- **Dual OpenCode Compatibility**: Natively supports both OpenCode v2 and OpenCode v1 (>= 1.18.29) out of the box.
+- **Gemini Enterprise Support (`businessaicode.googleapis.com`)**: Automatically discovers your Gemini Enterprise license via `:selfAssignLicense`, attaches your enterprise `entitlement` (`userTier`, `licenseLocation`), and routes requests to `businessaicode.googleapis.com/v1beta`.
+- **Consumer Code Assist Support (`daily-cloudcode-pa.googleapis.com`)**: Seamlessly handles consumer accounts, project onboarding, SSE streaming, and retry backoff.
+- **Automatic Project ID Resolution**: Reads your project ID from `OPENCODE_AGY_PROJECT_ID`, OpenCode's `opencode.json` (`providers.google-agy.settings.projectId` / `provider.google-agy.options.projectId`), `~/.gemini/antigravity-cli/settings.json` (`gcp.project`), or `GOOGLE_CLOUD_PROJECT` — in clear precedence order.
+- **PKCE OAuth 2.0 Flow**: Supports browser login as well as copy-paste callback login over SSH or headless environments.
+- **Built-in Quota Tools & Commands**: Inspect per-model quota buckets and weekly/5-hour summaries directly from OpenCode.
+- **Dual OpenCode Compatibility**: Natively supports both **OpenCode v2** and **OpenCode v1 (>= 1.18.29)** out of the box.
+
+## Supported Models
+
+All models are registered under the **`google-agy`** provider (`Antigravity CLI`):
+
+| Model ID | Reasoning Tiers | Context Window | Max Output |
+| :--- | :--- | ---: | ---: |
+| `gemini-4-neon` | `low`, `medium`, `high`, `xhigh` | 1,048,576 | 65,536 |
+| `gemini-4-hydrogen` | `low`, `medium`, `high`, `xhigh` | 1,048,576 | 65,536 |
+| `gemini-4-carbon` | `low`, `medium`, `high` | 1,048,576 | 65,536 |
+| `gemini-4-argon` | `low`, `medium`, `high` | 1,048,576 | 65,536 |
+| `gemini-3.8-flash` | `low`, `medium`, `high` | 1,048,576 | 65,536 |
+| `gemini-3.7-flash` | `low`, `medium`, `high` | 1,048,576 | 65,536 |
+| `gemini-3.6-flash` | `low`, `medium`, `high` | 1,048,576 | 65,536 |
+| `gemini-3.1-pro` | `low`, `high` | 1,048,576 | 65,536 |
+| `claude-opus-5-5` | `low`, `medium`, `high` | 1,000,000 | 128,000 |
+| `claude-sonnet-5-5` | `low`, `medium`, `high` | 1,000,000 | 128,000 |
+| `gpt-oss-120b-medium` | `medium` (fixed) | 131,072 | 32,768 |
+
+*Availability of specific models depends on your account tier and entitlement.*
 
 ## Installation
 
@@ -21,9 +47,20 @@ Install directly from GitHub using the OpenCode CLI:
 opencode plugin add github:ariffrahimin/opencode-agy-auth
 ```
 
+### Updating to the Latest Version
+
+Because OpenCode caches `github:` plugins locally, clear the cached package and restart OpenCode whenever you want to pull the latest commit from `main`:
+
+```bash
+rm -rf ~/.cache/opencode/npm/git-opencode-agy-auth-*
+opencode
+```
+
 ## Configuration
 
-Update your OpenCode configuration file (`~/.config/opencode/opencode.json`) to register the plugin and specify your Google Cloud Project ID:
+### OpenCode v2 (Recommended)
+
+Edit `~/.config/opencode/opencode.json`:
 
 ```json
 {
@@ -39,93 +76,158 @@ Update your OpenCode configuration file (`~/.config/opencode/opencode.json`) to 
 }
 ```
 
-*(If you are already logged into `agy` CLI with a configured project in `~/.gemini/antigravity-cli/settings.json`, the plugin will detect your project ID automatically even without `providers.google-agy` configured!)*
+### OpenCode v1 (>= 1.18.29)
 
-By default, the plugin registers a specialized provider ID to interface with `agy`.
-You can switch your active OpenCode provider to `agy` or let the plugin inject authentication into your existing sessions.
+Edit `~/.config/opencode/opencode.json`:
 
-### Environment Variables
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugin": ["github:ariffrahimin/opencode-agy-auth"],
+  "provider": {
+    "google-agy": {
+      "options": {
+        "projectId": "your-google-cloud-project-id"
+      }
+    }
+  }
+}
+```
 
-If you are running OpenCode in environments with specific requirements for Antigravity, you can use the following environment variables:
+> **Personal Gmail / Consumer Accounts:** Omit `projectId` unless you specifically intend to bind requests to a Google Cloud project. Setting an unlicensed GCP project ID on a personal account can cause Google to return `#3501`.
 
-- `OPENCODE_AGY_PROJECT_ID`: Specify your Google Cloud Project ID manually.
-- `OPENCODE_AGY_AUTH_PROXY`: Define a proxy if accessing authentication endpoints behind a corporate firewall.
-- `OPENCODE_AGY_ENDPOINT`: Override the default internal `daily-cloudcode-pa.googleapis.com` API endpoint.
-- `OPENCODE_AGY_VERBOSE_LOGS`: Set to `"1"` to enable verbose diagnostic logs for API calls and responses.
+### Project ID Resolution Order
+
+When multiple sources are present, the plugin resolves your Google Cloud Project ID in the following order (highest precedence first):
+
+1. `OPENCODE_AGY_PROJECT_ID` environment variable
+2. OpenCode provider config (`providers["google-agy"].settings.projectId` in v2, or `provider["google-agy"].options.projectId` in v1)
+3. Config file fallback: `${XDG_CONFIG_HOME:-~/.config}/opencode/opencode.json` (then `config.json`)
+4. Antigravity CLI settings file: `~/.gemini/antigravity-cli/settings.json` (`gcp.project`)
+5. `GOOGLE_CLOUD_PROJECT` / `GOOGLE_CLOUD_PROJECT_ID` environment variables
+
+This ensures that an explicit `projectId` in `opencode.json` always overrides an unrelated `GOOGLE_CLOUD_PROJECT` variable in your shell environment.
+
+### First-Time Authentication
+
+1. Launch `opencode` and connect/authenticate the **Antigravity CLI (`google-agy`)** integration when prompted (or via OpenCode's auth/provider menu).
+2. Complete the Google OAuth flow in your browser.
+3. Copy the full redirect URL (or authorization code) and paste it back into OpenCode if prompted.
+4. Credentials are saved locally to `~/.local/share/opencode/auth.json` under `google-agy`.
 
 ## Usage
 
-Once installed and configured, OpenCode will automatically authenticate against Antigravity CLI when interacting with eligible models. If no active session exists, you will be prompted to complete an OAuth login.
+Select the **`google-agy`** (**Antigravity CLI**) provider and pick any supported model and reasoning tier variant in OpenCode.
 
-Additionally, you can check your quota using slash commands directly in your OpenCode prompt:
+### Quota Commands & Tools
 
-- `/agyquota` - Per-model detail view. Shows remaining tokens, progress bars, and reset timers for every model variant. Use when you need the full breakdown of individual buckets.
-- `/agyquotasummary` - High-level grouped view. Shows weekly and 5-hour limits aggregated by model family. Use when you want a quick overview of your allowance across all models.
+Check your remaining quota directly in OpenCode using slash commands:
 
-You can also ask naturally:
+- **OpenCode v2:**
+  - `/agy-quota` — Per-model detail view with remaining tokens, progress bars, and reset timers.
+  - `/agy-quota-summary` — Grouped summary showing weekly and 5-hour limits by model family.
+- **OpenCode v1:**
+  - `/agyquota` — Per-model detail view.
+  - `/agyquotasummary` — Grouped weekly and 5-hour summary.
+
+You can also ask naturally (which invokes the `agy_quota` or `agy_quota_summary` tool):
 > "What is my current agy quota?"
 > "Show me my quota summary"
 
-### Disk Persistence
+## Environment Variables
 
-The plugin persists turn-state and retry-cooldown data to disk so that it survives OpenCode restarts. Files are stored under `~/.config/opencode/` (or `%APPDATA%\opencode\` on Windows):
+| Variable | Description |
+| :--- | :--- |
+| `OPENCODE_AGY_PROJECT_ID` | Highest-precedence Google Cloud Project ID override. |
+| `GOOGLE_CLOUD_PROJECT` / `GOOGLE_CLOUD_PROJECT_ID` | Lowest-precedence fallback project ID (overridden by `opencode.json` and `OPENCODE_AGY_PROJECT_ID`). |
+| `OPENCODE_AGY_AUTH_PROXY` | HTTP/HTTPS proxy URL for authentication and API requests behind a corporate firewall. |
+| `OPENCODE_AGY_ENDPOINT` | Override the default `https://daily-cloudcode-pa.googleapis.com` Code Assist endpoint. |
+| `OPENCODE_AGY_CLI_VERSION` | Override the Antigravity CLI version sent in the `User-Agent` header. |
+| `OPENCODE_AGY_VERBOSE_LOGS` | Set to `"1"` to enable verbose diagnostic logging for project and model requests. |
+| `AGY_LOG` | Set to `"1"` to log full transformed requests and responses via the chat logger. |
+| `OPENCODE_HEADLESS` | Set to `"1"` to disable automatic browser launch and hyperlinks in headless/SSH environments. |
 
-- `antigravity-turn-states.json` - tracks thinking/reasoning state across request turns, with a 24-hour TTL and 5-second throttled writes using atomic tmp+rename.
-- Retry cooldowns are persisted via `CooldownStore` with the same atomic-write pattern.
+## Troubleshooting
 
-Both stores initialize lazily at runtime - no filesystem reads occur at import time.
+### Error `#3501`: `"You do not have a valid license of this product"`
 
-#### `diskEnabled` Parameter
+This HTTP `403` error means Google rejected the account/project combination for the targeted endpoint. Check the following:
 
-`TurnStateTracker` accepts a `diskEnabled` constructor parameter (defaults to `true`):
+1. **Refresh the plugin cache first** to make sure you are running the latest commit:
+   ```bash
+   rm -rf ~/.cache/opencode/npm/git-opencode-agy-auth-*
+   ```
+2. **Gemini Enterprise / Workspace users:**
+   - Verify `providers["google-agy"].settings.projectId` in `~/.config/opencode/opencode.json` matches the exact GCP project where your Gemini Enterprise license is assigned.
+   - Check if your shell has a conflicting `GOOGLE_CLOUD_PROJECT` environment variable (`env | grep GOOGLE_CLOUD_PROJECT`). You can test with an explicit override:
+     ```bash
+     OPENCODE_AGY_PROJECT_ID=your-enterprise-project-id opencode
+     ```
+3. **Personal Gmail users:**
+   - Make sure no Enterprise `projectId` is configured in `opencode.json`, and unset `GOOGLE_CLOUD_PROJECT` / `GOOGLE_CLOUD_PROJECT_ID` if they point to an unlicensed GCP project.
+4. **Reset stale cached credentials:**
+   - Remove the `"google-agy"` entry from `~/.local/share/opencode/auth.json`, restart OpenCode, and complete the OAuth login again.
+5. **Account or regional eligibility:**
+   - Confirm that the official Antigravity app or CLI works on the same network and account. If official clients also return `#3501`, the restriction is on the Google account, license assignment, or VPN/region rather than the plugin.
 
-```ts
-import { TurnStateTracker } from "opencode-agy-auth/sdk/request/turn-state-tracker";
+### Collecting Debug Logs
 
-// Disk persistence enabled (default)
-const tracker = new TurnStateTracker(true);
+Run OpenCode with verbose logging enabled to inspect project resolution and outbound requests:
 
-// Memory-only mode - no filesystem reads or writes
-const tracker = new TurnStateTracker(false);
+```bash
+OPENCODE_AGY_VERBOSE_LOGS=1 opencode
 ```
 
-When `diskEnabled` is `false`, the tracker operates entirely in memory. All state is lost when the process exits. This is useful in restricted environments (containers, read-only filesystems) where disk access is unavailable or undesirable.
+## Disk Persistence
 
-If disk initialization fails at runtime (permission error, corrupt file, etc.), the plugin automatically falls back to memory-only mode and logs a warning. No configuration is needed for normal use - disk persistence works out of the box.
+The plugin lazily persists turn-state, thought-signature cache, and retry-cooldown data under `${XDG_CONFIG_HOME:-~/.config}/opencode/` (or `%APPDATA%\opencode\` on Windows) using atomic writes so state survives OpenCode restarts:
 
-## Local Testing
+- `antigravity-turn-states.json` — tracks thinking/reasoning state across request turns (24-hour TTL, throttled writes).
+- Signature cache & `CooldownStore` — preserves thought signatures and rate-limit cooldowns across restarts.
 
-To test and develop the plugin locally with OpenCode before publishing:
+If disk initialization fails (e.g., read-only filesystem or container permission errors), the plugin automatically falls back to memory-only mode and logs a warning.
 
-1. **Build the plugin locally**:
-   Clone the repository, install dependencies, and build the source code:
+## Local Development & Testing
+
+1. **Clone, install, and build:**
    ```bash
    npm install
-   npm run build
+   npm run ci:build
    ```
 
-2. **Configure OpenCode to use the local build**:
-   In the target project where you want to test the plugin, open your `opencode.json` (or `~/.config/opencode/opencode.json` for global testing) and add the absolute local path to the plugin:
-   ```json
-   {
-     "$schema": "https://opencode.ai/config.json",
-     "plugin": ["/absolute/path/to/opencode-agy-auth"]
-   }
+2. **Run tests and verification gates:**
+   ```bash
+   npm test
+   npm run test:coverage
+   npm run typecheck
+   npm run smoke:node-import
    ```
-   *Note: OpenCode also supports dropping plugin files directly into the `.opencode/plugins/` folder in your project.*
 
-3. **Verify the plugin**:
-   Launch OpenCode in your target project. OpenCode will automatically resolve and load your local plugin directory. You can test your changes by running `npm run build` in the plugin directory and restarting your OpenCode session.
+3. **Load your local build in OpenCode:**
+   Point `opencode.json` to the absolute path of your local checkout:
+   - **OpenCode v2:**
+     ```json
+     {
+       "$schema": "https://opencode.ai/config.json",
+       "plugins": ["/absolute/path/to/opencode-agy-auth"]
+     }
+     ```
+   - **OpenCode v1:**
+     ```json
+     {
+       "$schema": "https://opencode.ai/config.json",
+       "plugin": ["/absolute/path/to/opencode-agy-auth"]
+     }
+     ```
+   After making edits, rebuild with `npm run ci:build` and restart OpenCode.
 
 ## OpenCode Runtime Compatibility
 
-The plugin natively supports both OpenCode v1 (>= 1.18.29) and [OpenCode v2](https://opencode.ai/v2/docs) out of the box through a dual-compatibility architecture:
+The plugin exports a dual-compatible entrypoint that works automatically in both runtimes with no special flags:
 
-- **OpenCode v1**: Loaded via the `server(options)` hook with custom OAuth flow and provider setup.
-- **OpenCode v2**: Loaded via `Plugin.define` / `setup(ctx)` with native catalog transformations, AI SDK hooks, session interception, and PKCE OAuth integration.
-
-No special flags or configurations are required - the plugin detects runtime automatically.
+- **OpenCode v2**: Loaded via `Plugin.define` / `setup(ctx)` using provider/model transforms, AI SDK hooks, session hooks (`http.request`, `http.response`, `retry`), and PKCE OAuth integration.
+- **OpenCode v1 (>= 1.18.29)**: Loaded via the `server(options)` hook with custom OAuth loader, fetch interceptor, tools, and slash commands.
 
 ## Star History & Support
 
-If this plugin saved you time or made using Antigravity models in OpenCode smoother, consider giving the repository a star on [GitHub](https://github.com/ariffrahimin/opencode-agy-auth) - it helps others discover the project.
+If this plugin saved you time or made using Antigravity models in OpenCode smoother, consider giving the repository a star on [GitHub](https://github.com/ariffrahimin/opencode-agy-auth) — it helps others discover the project.
