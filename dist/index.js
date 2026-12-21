@@ -20568,8 +20568,14 @@ function resolveDefaultThinkingConfig(thinkingConfigDefaults, requestedModel, ef
   }
   return getImplicitThinkingConfigForModel(requestedModel) ?? getImplicitThinkingConfigForModel(effectiveModel);
 }
+var PLUGIN_ONLY_GENERATION_CONFIG_KEYS = ["projectId"];
 function normalizeThinking(requestPayload, modelThinkingConfig, providerThinkingConfig) {
   const rawGenerationConfig = isRecord2(requestPayload.generationConfig) ? { ...requestPayload.generationConfig } : void 0;
+  if (rawGenerationConfig) {
+    for (const key of PLUGIN_ONLY_GENERATION_CONFIG_KEYS) {
+      delete rawGenerationConfig[key];
+    }
+  }
   const mergedThinkingConfig = mergeThinkingConfigs(
     providerThinkingConfig,
     modelThinkingConfig,

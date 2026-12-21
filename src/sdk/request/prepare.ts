@@ -613,6 +613,10 @@ function resolveDefaultThinkingConfig(
   return getImplicitThinkingConfigForModel(requestedModel) ?? getImplicitThinkingConfigForModel(effectiveModel);
 }
 
+// OpenCode v2 forwards unknown `providers.<id>.settings` keys into generationConfig.
+// These are consumed by the plugin itself and the backend rejects them as unknown fields.
+const PLUGIN_ONLY_GENERATION_CONFIG_KEYS = ["projectId"] as const;
+
 function normalizeThinking(
   requestPayload: Record<string, unknown>,
   modelThinkingConfig: unknown,
@@ -621,6 +625,11 @@ function normalizeThinking(
   const rawGenerationConfig = isRecord(requestPayload.generationConfig)
     ? { ...requestPayload.generationConfig }
     : undefined;
+  if (rawGenerationConfig) {
+    for (const key of PLUGIN_ONLY_GENERATION_CONFIG_KEYS) {
+      delete rawGenerationConfig[key];
+    }
+  }
   const mergedThinkingConfig = mergeThinkingConfigs(
     providerThinkingConfig,
     modelThinkingConfig,

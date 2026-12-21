@@ -568,6 +568,37 @@ describe("prepareAgyRequest Comprehensive Suite", () => {
     expect(parsed.request.thinkingConfig).toBeUndefined();
   });
 
+  // OpenCode v2 forwards unknown `providers.<id>.settings` keys into generationConfig,
+  // and the backend rejects them ("Unknown name \"projectId\" at 'generation_config'").
+  it("strips plugin-only projectId from generationConfig in unwrapped requests", () => {
+    const input = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent";
+    const body = JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: "Hello" }] }],
+      generationConfig: { projectId: "next-gemini-ent-prd", temperature: 0.4 },
+    });
+
+    const result = prepareAgyRequest(input, { method: "POST", body }, token, project);
+    const parsed = JSON.parse(result.init.body as string);
+    expect(parsed.request.generationConfig).not.toHaveProperty("projectId");
+    expect(parsed.request.generationConfig.temperature).toBe(0.4);
+  });
+
+  it("strips plugin-only projectId from generationConfig in wrapped requests", () => {
+    const input = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent";
+    const body = JSON.stringify({
+      project: "wrapped-project",
+      request: {
+        contents: [{ role: "user", parts: [{ text: "Hello" }] }],
+        generationConfig: { projectId: "next-gemini-ent-prd", temperature: 0.4 },
+      },
+    });
+
+    const result = prepareAgyRequest(input, { method: "POST", body }, token, project);
+    const parsed = JSON.parse(result.init.body as string);
+    expect(parsed.request.generationConfig).not.toHaveProperty("projectId");
+    expect(parsed.request.generationConfig.temperature).toBe(0.4);
+  });
+
   describe("ensureTrailingUserTurn normalization", () => {
     it("appends trailing user continue turn when request ends with role 'model'", () => {
       const input = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent";
