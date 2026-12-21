@@ -25,6 +25,11 @@ describe('plugin/tier', () => {
     expect(TIER_MAPPING['gemini-4-neon'].medium).toBe('gemini-4-neon-medium');
     expect(TIER_MAPPING['gemini-4-neon'].high).toBe('gemini-4-neon-high');
     expect(TIER_MAPPING['gemini-4-neon'].xhigh).toBe('gemini-4-neon-xhigh');
+    expect(TIER_MAPPING['gemini-helium']).toBeDefined();
+    expect(TIER_MAPPING['gemini-helium'].low).toBe('gemini-helium-low');
+    expect(TIER_MAPPING['gemini-helium'].medium).toBe('gemini-helium-medium');
+    expect(TIER_MAPPING['gemini-helium'].high).toBe('gemini-helium-high');
+    expect(TIER_MAPPING['gemini-helium'].xhigh).toBe('gemini-helium-xhigh');
   });
 
   it('returns unmapped model unchanged', () => {
@@ -37,6 +42,7 @@ describe('plugin/tier', () => {
     expect(resolveModelTier('gemini-4-carbon')).toBe('gemini-4-carbon-medium');
     expect(resolveModelTier('gemini-4-hydrogen')).toBe('gemini-4-hydrogen-medium');
     expect(resolveModelTier('gemini-4-neon')).toBe('gemini-4-neon-medium');
+    expect(resolveModelTier('gemini-helium')).toBe('gemini-helium-medium');
   });
 
   it('resolves tier from model suffix (@low, @high)', () => {
@@ -45,6 +51,7 @@ describe('plugin/tier', () => {
     expect(resolveModelTier('gemini-3.8-flash@medium')).toBe('gemini-3.8-flash-medium');
     expect(resolveModelTier('gemini-4-hydrogen@xhigh')).toBe('gemini-4-hydrogen-xhigh');
     expect(resolveModelTier('gemini-4-neon@xhigh')).toBe('gemini-4-neon-xhigh');
+    expect(resolveModelTier('gemini-helium@xhigh')).toBe('gemini-helium-xhigh');
   });
 
   it('resolves tier from RequestInit headers', () => {

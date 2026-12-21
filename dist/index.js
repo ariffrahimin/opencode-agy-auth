@@ -19849,6 +19849,15 @@ var STATIC_MODELS_SIMPLE = {
     reasoning: true,
     attachment: true
   },
+  "gemini-helium": {
+    name: "Gemini Helium",
+    description: "Gemini Helium fast, low-cost model (Hydrogen successor). Select tier at runtime.",
+    maxTokens: 1048576,
+    maxOutputTokens: 65536,
+    toolCall: true,
+    reasoning: true,
+    attachment: true
+  },
   "claude-opus-5-5": {
     name: "Claude Opus 5.5",
     description: "Claude Opus 5.5 deep reasoning model. Select tier at runtime.",
@@ -19918,6 +19927,12 @@ var TIER_MAPPING = {
     medium: "gemini-4-neon-medium",
     high: "gemini-4-neon-high",
     xhigh: "gemini-4-neon-xhigh"
+  },
+  "gemini-helium": {
+    low: "gemini-helium-low",
+    medium: "gemini-helium-medium",
+    high: "gemini-helium-high",
+    xhigh: "gemini-helium-xhigh"
   },
   "claude-opus-5-5": {
     low: "claude-opus-5-5-low",

@@ -29,6 +29,7 @@ All models are registered under the **`google-agy`** provider (`Antigravity CLI`
 | `gemini-4-hydrogen` | `low`, `medium`, `high`, `xhigh` | 1,048,576 | 65,536 |
 | `gemini-4-carbon` | `low`, `medium`, `high` | 1,048,576 | 65,536 |
 | `gemini-4-argon` | `low`, `medium`, `high` | 1,048,576 | 65,536 |
+| `gemini-helium` | `low`, `medium`, `high`, `xhigh` | 1,048,576 | 65,536 |
 | `gemini-3.8-flash` | `low`, `medium`, `high` | 1,048,576 | 65,536 |
 | `gemini-3.7-flash` | `low`, `medium`, `high` | 1,048,576 | 65,536 |
 | `gemini-3.6-flash` | `low`, `medium`, `high` | 1,048,576 | 65,536 |
