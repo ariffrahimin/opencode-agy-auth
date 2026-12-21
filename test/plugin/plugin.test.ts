@@ -100,6 +100,10 @@ describe('AgyCLIOAuthPlugin', () => {
     expect(configObj.provider[AGY_PROVIDER_ID].models['gemini-4-neon'].variants.xhigh.headers).toEqual({
       'x-agy-tier': 'xhigh'
     });
+    expect(configObj.provider[AGY_PROVIDER_ID].models['gemini-helium']).toBeDefined();
+    expect(configObj.provider[AGY_PROVIDER_ID].models['gemini-helium'].variants.xhigh.headers).toEqual({
+      'x-agy-tier': 'xhigh'
+    });
     expect(configObj.provider[AGY_PROVIDER_ID].models['claude-opus-5-5']).toBeDefined();
     expect(configObj.provider[AGY_PROVIDER_ID].models['claude-sonnet-5-5']).toBeDefined();
     expect(configObj.provider[AGY_PROVIDER_ID].models['gpt-oss-120b-medium']).toBeDefined();

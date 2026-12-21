@@ -231,6 +231,13 @@ describe('OpenCode v2 Plugin Setup Adapter', () => {
       { id: 'high' },
       { id: 'xhigh' }
     ]);
+    expect(catalog.providers[AGY_PROVIDER_ID].models['gemini-helium']).toBeDefined();
+    expect(catalog.providers[AGY_PROVIDER_ID].models['gemini-helium'].variants).toEqual([
+      { id: 'low' },
+      { id: 'medium' },
+      { id: 'high' },
+      { id: 'xhigh' }
+    ]);
     expect(catalog.providers[AGY_PROVIDER_ID].models['claude-sonnet-5-5']).toBeDefined();
     expect(catalog.providers[AGY_PROVIDER_ID].models['claude-sonnet-5-5'].variants).toEqual([
       { id: 'low' },
